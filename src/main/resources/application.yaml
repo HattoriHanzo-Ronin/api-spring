@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: api-spring
+server:
+  port: ${SERVER_PORT}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+api:
+  node:
+    base-url: ${NODE_API_URL}
+    connect-timeout: ${NODE_API_CONNECT_TIMEOUT}
+    request-timeout: ${NODE_API_REQUEST_TIMEOUT}
+logging:
+  level:
+    root: ${LOG_LEVEL}
+    com.hhrcore.api_spring: ${APP_LOG_LEVEL}
+  pattern:
+    console: '%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX,UTC} level=%level service=api-spring logger=%logger{36} message=%msg%n'
+
+app:
+  logs:
+    directory: ${LOG_DIRECTORY}
+    retention-days: ${LOG_RETENTION_DAYS}
