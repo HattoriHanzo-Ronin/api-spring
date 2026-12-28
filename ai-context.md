@@ -14,17 +14,32 @@
 * Follow the user's prescribed way of working; do not substitute your own preferred architecture, style or conventions. If a rule is ambiguous, conflicting or technically incompatible, ask before choosing an alternative
 * The user explicitly confirmed the Default prefix, repositories instead of models for Spring Data JPA/Hibernate, and Java/Maven test locations
 * Every class with injected dependencies must expose an interface and consumers must depend on that interface; controllers retain the explicit interface exception below
-* Every component outside the established MVC architecture belongs under utils; pure utility classes go directly in utils, while non-pure components have a dedicated responsibility directory containing their contract and implementation as needed
+* Keep environment bindings and shared configuration in `config`. Use records for parameter objects, responses, and other data carriers. Keep them in `records`, grouped by the responsibility that owns them
+* Place utility behavior outside MVC under `utils`. Pure utility classes go directly in `utils`
+* For a utility with a behavioral interface, place the interface in its responsibility package and its concrete classes in the `impl` subpackage. If a family package contains only one such utility, it serves as the responsibility package. Add dedicated subpackages when the family grows and separate utilities would otherwise mix classes and interfaces
 * Do not create standalone architectural folders for infrastructure concerns merely because they are common in other Spring projects; apply the utils placement rule and ask when ownership is unclear
 * For utility components outside MVC, preserve responsibility-specific implementation names; do not add Default or Impl mechanically where the original convention does not prescribe them
 * Read docs/architecture.md and docs/decisions.md for project planning, and the current issue and upstream contract when relevant. Earlier planning conventions that conflict with the user's confirmed decisions do not override this context
 * Spring is the planned public gateway and extension layer for the existing Node.js ecosystem; Node.js remains the authority for authentication and its existing business data
 * Access Node.js-owned data through its internal API, never directly through its database tables. Repositories persist only Spring-owned data
 * Centralize Spring-to-Node HTTP communication in utils/http; do not introduce independent per-service HTTP clients or translations before the corresponding authorized issue
-* The current implementation is the Spring Boot skeleton. Planned dependencies, integrations and features are not implemented merely because the planning describes them
+* The current foundation includes Spring MVC, YAML configuration, ApiRequestHelper with NodeApiRequestHelper, centralized exception advice and SLF4J logging. Authentication, persistence and business routes remain unimplemented; planning does not make them available
 * Use pom.xml as the source of truth for Java, Spring Boot and Maven dependencies; do not introduce dependencies, empty classes or packages in anticipation of future issues
 * Production sources belong in src/main/java beneath com.hhrcore.api_spring, and application resources in src/main/resources; package names and files must follow Java's type and package requirements
 * Preserve public contracts, HTTP behavior and serialization when translating language mechanisms; ask before making any change that exceeds a necessary Java adaptation
+
+## Implemented foundation
+
+* Inject utils/http/ApiRequestHelper; its NodeApiRequestHelper implementation lives in utils/http/impl and owns a single RestClient dependency
+* `records/utils/http/ApiRequestParams` groups the complete request contract and response type. Pass raw path/query values, explicitly selected headers and the full expected response type
+* The Spring entry point composes the shared RestClient/JDK transport and helper through constructor injection; connection settings belong to `config/NodeApiProperties`
+* Keep exceptions and exception advice under `utils/error`. The Spring error response data contract belongs in `records/utils/error`. `HttpHeadersUtils` is pure and belongs directly in `utils`
+* NodeApiRequestHelper.mapError is the future localization boundary. Preserve upstream error status, application headers and body; do not duplicate Node.js logs or implement translations prematurely
+* The current helper buffers responses. Large-transfer streaming and WebSocket proxying require their own issues; do not buffer complete large files through this exchange
+* YAML binds NODE_API_URL, NODE_API_CONNECT_TIMEOUT, NODE_API_REQUEST_TIMEOUT, SERVER_PORT, LOG_LEVEL and APP_LOG_LEVEL. All six variables are required and must be nonblank. Do not define fallback values for required environment variables. Timeouts must be positive
+* Logback persists named application events as UTF-8 JSON lines using the shared log schema under LOG_DIRECTORY/YYYY-MM/YYYY-MM-DD.log in UTC. Require LOG_DIRECTORY and a positive LOG_RETENTION_DAYS without defaults. Keep framework lifecycle logs on the console
+* Default public error messages generated by Spring are written in Spanish. Preserve messages received from Node.js and keep diagnostic logs in English
+* Upstream errors are not logged again; Spring-owned failures log diagnostic types and stack frames without raw exception messages or request credentials
 
 ## Code conventions
 
@@ -53,6 +68,7 @@
 * If it fits on one line and remains readable, keep it inline
 * When a Java lambda spans more than one line, use a block body with braces and an explicit return when it must return a value; this does not require replacing ordinary methods or loops with lambdas
 * Do not write inline `if` statements; always use a block with braces
+* Keep method bodies with code on separate lines inside braces, even when they contain only one statement
 * Preserve intentional `value == null` and `value != null` checks. Java has no undefined value; use value equality rather than reference equality when comparing object contents
 * Allow simple `if/else` statements when they clearly express two paths
 * Avoid `else if` chains and trees with new nested `if/else` statements inside both branches; prefer independent conditions, returns, or `continue` to keep the flow flat
@@ -156,11 +172,11 @@ Prioritize architectural consistency, maintainability, and compatibility over th
 
 ## Typing and Javadoc
 
-* Represent fixed sets of configuration values with immutable Java constants, preserving the established names and external values. Java has no Object.freeze or as const; use final fields and immutable structures rather than mechanically introducing enums
+* Use Java enums for closed sets of named values and preserve their established external representations
 
 * Define each data type under the entity that owns its data, even when another entity needs it before the owning entity is migrated; add only the types needed at that stage and complete the rest when that entity is migrated
 
-* Reuse dependency contracts already defined under the corresponding types responsibility; Java classes, interfaces and records replace TypeScript type aliases. Do not redeclare equivalent dependency types in implementations
+* Reuse dependency contracts already defined under the corresponding responsibility in `records`; Java classes, interfaces and records replace TypeScript type aliases. Do not redeclare equivalent dependency types in implementations
 * When a class receives more than one dependency, store them as a single object using its existing dependency type, represented by a Java class or record. Assemble that object at the composition point; do not silently replace this convention with unrelated constructor fields
 * When a class receives one dependency, declare its field using the interface type already established by the dependency contract; Java has no indexed property-type syntax
 * Use generic types only when the contract must preserve a caller-defined type, defer an implementation-specific dependency to the implementation, or model a genuinely variable result
