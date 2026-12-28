@@ -1,0 +1,1 @@
+org.springframework.boot.EnvironmentPostProcessor=com.hhrcore.api_spring.config.RequiredEnvironmentVariables
