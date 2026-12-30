@@ -16,30 +16,45 @@
 * Every class with injected dependencies must expose an interface and consumers must depend on that interface; controllers retain the explicit interface exception below
 * Keep environment bindings and shared configuration in `config`. Use records for parameter objects, responses, and other data carriers. Keep them in `records`, grouped by the responsibility that owns them
 * Place utility behavior outside MVC under `utils`. Pure utility classes go directly in `utils`
-* For a utility with a behavioral interface, place the interface in its responsibility package and its concrete classes in the `impl` subpackage. If a family package contains only one such utility, it serves as the responsibility package. Add dedicated subpackages when the family grows and separate utilities would otherwise mix classes and interfaces
+* Keep every utility interface together with all of its concrete implementations under one responsibility package. Place the interface at the root of that package and all of its implementations in its `impl/` subpackage. If that responsibility is the only one in the family, the family package itself can serve as the responsibility package. When the family contains other utilities, give the interface and its implementations a dedicated subpackage. Standalone classes can share the family root only when they serve the same responsibility. Group classes with different responsibilities into their own packages, even when they have no interface
 * Do not create standalone architectural folders for infrastructure concerns merely because they are common in other Spring projects; apply the utils placement rule and ask when ownership is unclear
 * For utility components outside MVC, preserve responsibility-specific implementation names; do not add Default or Impl mechanically where the original convention does not prescribe them
 * Read docs/architecture.md and docs/decisions.md for project planning, and the current issue and upstream contract when relevant. Earlier planning conventions that conflict with the user's confirmed decisions do not override this context
 * Spring is the planned public gateway and extension layer for the existing Node.js ecosystem; Node.js remains the authority for authentication and its existing business data
 * Access Node.js-owned data through its internal API, never directly through its database tables. Repositories persist only Spring-owned data
 * Centralize Spring-to-Node HTTP communication in utils/http; do not introduce independent per-service HTTP clients or translations before the corresponding authorized issue
-* The current foundation includes Spring MVC, YAML configuration, ApiRequestHelper with NodeApiRequestHelper, centralized exception advice and SLF4J logging. Authentication, persistence and business routes remain unimplemented; planning does not make them available
+* The current foundation includes Spring MVC, YAML configuration, ApiRequestHelper with RestApiRequestHelper, centralized exception advice and SLF4J logging. The gateway forwards the existing public Node HTTP resources and event sockets for native and browser clients. Spring-owned persistence and new business functionality remain planned
 * Use pom.xml as the source of truth for Java, Spring Boot and Maven dependencies; do not introduce dependencies, empty classes or packages in anticipation of future issues
 * Production sources belong in src/main/java beneath com.hhrcore.api_spring, and application resources in src/main/resources; package names and files must follow Java's type and package requirements
 * Preserve public contracts, HTTP behavior and serialization when translating language mechanisms; ask before making any change that exceeds a necessary Java adaptation
 
 ## Implemented foundation
 
-* Inject utils/http/ApiRequestHelper; its NodeApiRequestHelper implementation lives in utils/http/impl and owns a single RestClient dependency
+* Inject utils/http/request/ApiRequestHelper; its RestApiRequestHelper implementation lives in utils/http/request/impl and uses two RestClient configurations backed by a shared JDK transport. Regular requests use the request deadline. FTP entry transfers and whitelist mutations keep the connection timeout without the regular request deadline
 * `records/utils/http/ApiRequestParams` groups the complete request contract and response type. Pass raw path/query values, explicitly selected headers and the full expected response type
 * The Spring entry point composes the shared RestClient/JDK transport and helper through constructor injection; connection settings belong to `config/NodeApiProperties`
 * Keep exceptions and exception advice under `utils/error`. The Spring error response data contract belongs in `records/utils/error`. `HttpHeadersUtils` is pure and belongs directly in `utils`
-* NodeApiRequestHelper.mapError is the future localization boundary. Preserve upstream error status, application headers and body; do not duplicate Node.js logs or implement translations prematurely
-* The current helper buffers responses. Large-transfer streaming and WebSocket proxying require their own issues; do not buffer complete large files through this exchange
-* YAML binds NODE_API_URL, NODE_API_CONNECT_TIMEOUT, NODE_API_REQUEST_TIMEOUT, SERVER_PORT, LOG_LEVEL and APP_LOG_LEVEL. All six variables are required and must be nonblank. Do not define fallback values for required environment variables. Timeouts must be positive
+* RestApiRequestHelper.mapError handles typed authentication errors. The streaming proxy relays upstream error bodies directly. Preserve upstream error status, application headers and body; do not duplicate Node.js logs or implement translations prematurely
+* Use the typed HTTP exchange for authentication and the streaming exchange for public resources. Preserve raw query and content, multipart boundaries, binary streams and upstream response metadata. Do not buffer whole transfers
+* YAML binds NODE_API_URL, ROUTER_CPANEL_URL, NODE_API_CONNECT_TIMEOUT, NODE_API_REQUEST_TIMEOUT, SERVER_PORT, LOG_LEVEL and APP_LOG_LEVEL. The foundation and authentication settings declared in application.yaml are required and must be nonblank. Do not define fallback values for required environment variables. Timeouts must be positive
 * Logback persists named application events as UTF-8 JSON lines using the shared log schema under LOG_DIRECTORY/YYYY-MM/YYYY-MM-DD.log in UTC. Require LOG_DIRECTORY and a positive LOG_RETENTION_DAYS without defaults. Keep framework lifecycle logs on the console
 * Default public error messages generated by Spring are written in Spanish. Preserve messages received from Node.js and keep diagnostic logs in English
 * Upstream errors are not logged again; Spring-owned failures log diagnostic types and stack frames without raw exception messages or request credentials
+
+## Authentication proxy
+
+* Use the Controller → Facade → Service flow and the shared HTTP helper for every Node.js authentication request. Node.js owns validation, token issuance, authorization, refresh and revocation
+* Keep the Node bearer contract on /auth and /auth/refresh. Use /auth/web for the browser cookie contract with CSRF checks on mutations and exact configured CORS origins
+* Preserve upstream authentication errors and user information. Return credentials in secure HttpOnly cookies for web clients, and only the user in the web session JSON
+
+## Client API proxy
+
+* Give each Node.js resource its own controller, facade and service with named operations. Keep transport reuse in ApiRequestHelper and servlet stream adaptation in ServletProxyExchange
+* Use the public allowlist in NodeRoutes and keep Node as the authority for resource permissions, storage, operation state and events
+* Forward public resources through the existing helper, with no multipart parsing in Spring. Preserve the client-facing Node contract and keep the thumbnail generator media route private
+* Use the dedicated WebSocket bridge for /events/{id}. Preserve native subscription frames, forward Node events and lifecycle, and supply cookie credentials only to browser subscriptions that omit a token
+* Publish Router CPanel through its own controller, facade and service. Route the allowlisted viewer, noVNC and VNC paths to ROUTER_CPANEL_URL. Preserve both the /router-cpanel prefix and the root paths used by the viewer. Keep /devices control operations on Node, keep the panel /sessions endpoints private and pass viewer tokens unchanged without logging their URLs. Relay panel SSE using the shared HTTP helper without the regular request deadline. Send SSE keep-alive comments between events to detect idle client disconnects and close the upstream subscription
+* Keep registration, Spring log aggregation and new business features outside the compatibility phase. The owner performs File Explorer and MAC Filter acceptance testing
 
 ## Code conventions
 
@@ -70,8 +85,8 @@
 * Do not write inline `if` statements; always use a block with braces
 * Keep method bodies with code on separate lines inside braces, even when they contain only one statement
 * Preserve intentional `value == null` and `value != null` checks. Java has no undefined value; use value equality rather than reference equality when comparing object contents
-* Allow simple `if/else` statements when they clearly express two paths
-* Avoid `else if` chains and trees with new nested `if/else` statements inside both branches; prefer independent conditions, returns, or `continue` to keep the flow flat
+* Allow simple `if/else` statements when they clearly express two paths, and shallow nesting when it keeps the code clear
+* Avoid `else if` chains and deeply nested `if` trees. Prefer early returns, independent conditions, or `continue` when they simplify the code; do not flatten conditions at the cost of readability or added complexity
 * Use `switch` when it more clearly represents several discrete cases
 * If more code continues in the same block after an `if` block, add a blank line
 * Declare each Java variable separately; do not group multiple declarations in the same statement
@@ -116,8 +131,8 @@ Apply the principles of object-oriented programming encapsulation consistently, 
 
 ### 2. Getters and setters
 
-* Use getters to expose encapsulated properties when access to them is needed.
-* Implement setters only when a property is intended to be modifiable.
+* Expose encapsulated class state through explicit Java getters (`getX()` or `isX()`) only when external access is needed. Keep fields private by default and access them through the public contract from consumers.
+* Implement explicit Java setters (`setX(...)`) only when external modification is part of the public contract.
 * Do not indiscriminately generate getters and setters for every property.
 * Use Java getters and setters (`getX()`, `isX()` and `setX()`) for simple property access; Java has no TypeScript get/set accessor syntax.
 * Always declare getters and setters at the end of the public section of the class, immediately before private methods.
@@ -140,8 +155,8 @@ Apply the principles of object-oriented programming encapsulation consistently, 
 
 * Interfaces must define public contracts without exposing internal implementation details.
 * Do not bind an interface or its public data types to an implementation-specific package or technology; use a generic parameter when the implementation determines the type, as with token providers and socket gateways.
-* Expose read-only state through getters or record accessors; use final fields where appropriate and do not provide mutation methods to read-only consumers.
-* Declare required getter and setter methods explicitly in Java interfaces; Java interfaces do not declare instance properties.
+* Interfaces that describe class behavior expose methods only. Declare read access through explicit getters such as `getRevision()` and setters only when modification is part of the contract.
+* Use records or encapsulated data classes for data, DTOs, configuration, state and dependency groups. Records expose generated component accessors. Data classes expose getters and only the setters their contracts require. Use final fields for immutable state; Java interfaces do not declare instance properties.
 * Do not include `private` or `protected` members in interfaces.
 * Child classes should preferably use the available getters, setters, or methods, avoiding direct manipulation of inherited properties when controlled access exists.
 * Use `protected` only when inheritance justifies it.
@@ -195,10 +210,10 @@ Prioritize architectural consistency, maintainability, and compatibility over th
 * Before documenting a parameter, check its contract and existing types; do not infer or redefine the contract from local use
 * Avoid generic types when a more precise alternative exists
 * Document base types such as `ApiResponse` and `ApiErrorResponse`
-* Document interfaces reused throughout the application
-* Document types whose purpose is not obvious
+* Document shared data types whose purpose is not obvious
 * Do not document CRUD DTOs, such as `LoginRequest`, `UserResponse`, or `UpdateDeviceRequest`
-* Do not document interfaces whose name clearly explains their purpose
+* Behavior interfaces implemented by classes always require a multiline declaration header with a brief responsibility description and `@author HattoriHanzo-Ronin`, even when their name explains their purpose
+* Data-only records and classes, including DTOs, configuration, state and dependencies, do not require class-style headers or `@author`. Add brief documentation only when their purpose needs explanation or a base type is explicitly required to be documented
 * Do not add descriptions that merely call params an intermediate object; document the actual contract and meaningful fields
 * Java @param tags refer to actual declared parameters, not dotted property names. For grouped parameter objects, document id, data and other meaningful fields in the parameter type contract and reference that type from the method instead of inventing @param params.id tags
 * Do not add @return to void methods or constructors
@@ -208,8 +223,9 @@ Prioritize architectural consistency, maintainability, and compatibility over th
 
 ### Classes
 
-* All public classes must be documented and include `@author HattoriHanzo-Ronin`
-* Include `@author HattoriHanzo-Ronin` on documented public interfaces and record declarations as well as classes
+* All public classes with behavior must be documented and include `@author HattoriHanzo-Ronin`
+* Behavior interfaces implemented by classes use the same multiline declaration header as classes, with a brief responsibility description and `@author HattoriHanzo-Ronin`. Keep method contract documentation on the interface
+* Data-only records and classes follow the data documentation rules above. Brief documentation of a data declaration does not require `@author`
 * The description must be brief and direct
 * Do not use a period at the end of descriptions
 
