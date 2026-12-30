@@ -1,6 +1,10 @@
 package com.hhrcore.api_spring.utils.error;
 
+import java.io.UncheckedIOException;
+import com.hhrcore.api_spring.config.NodeRoutes;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import com.hhrcore.api_spring.records.utils.error.ApiErrorResponse;
@@ -13,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -41,7 +46,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(Exception.class)
-	ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception) {
+	ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception, HttpServletResponse response) {
+		if (exception instanceof UncheckedIOException failure && response.isCommitted()) {
+			throw failure;
+		}
+
 		ApiExceptionHandler.LOGGER.atError().addKeyValue("event", "unexpectedRequestFailed")
 				.addKeyValue("context", diagnosticDetails(exception)).log("Unexpected Spring request failure");
 		return ResponseEntity.internalServerError().body(ApiExceptionHandler.defaultError(HttpStatus.INTERNAL_SERVER_ERROR));
@@ -49,11 +58,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@Override
 	protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		if (status.value() == HttpStatus.METHOD_NOT_ALLOWED.value() && request instanceof ServletWebRequest servlet) {
+			HttpServletRequest incoming = servlet.getRequest();
+			String path = incoming.getRequestURI().substring(incoming.getContextPath().length());
+			if (NodeRoutes.containsPath(path)) {
+				return super.handleExceptionInternal(exception, ApiExceptionHandler.defaultError(HttpStatus.NOT_FOUND),
+						HttpHeaders.EMPTY, HttpStatus.NOT_FOUND, request);
+			}
+		}
+
 		return super.handleExceptionInternal(exception, ApiExceptionHandler.defaultError(status), headers, status, request);
 	}
 
 	static ApiErrorResponse defaultError(HttpStatusCode status) {
 		return switch (status.value()) {
+			case 401 -> new ApiErrorResponse("AUTHENTICATION_REQUIRED", "Autenticación requerida");
 			case 404 -> new ApiErrorResponse("ROUTE_NOT_FOUND", "Ruta no encontrada");
 			case 405 -> new ApiErrorResponse("METHOD_NOT_ALLOWED", "Método no permitido");
 			case 415 -> new ApiErrorResponse("UNSUPPORTED_MEDIA_TYPE", "Tipo de contenido no admitido");

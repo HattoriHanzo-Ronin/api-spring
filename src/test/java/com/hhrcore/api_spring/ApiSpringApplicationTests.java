@@ -65,8 +65,9 @@ class ApiSpringApplicationTests {
 	}
 
 	private MockEnvironment environment(String name, String value) {
-		MockEnvironment environment = new MockEnvironment();
-		Map.of("NODE_API_URL", "http://127.0.0.1:19090", "NODE_API_CONNECT_TIMEOUT", "1s", "NODE_API_REQUEST_TIMEOUT", "1s",
+		MockEnvironment environment = new MockEnvironment().withProperty("AUTH_ALLOWED_ORIGINS", "https://app.example.test")
+				.withProperty("AUTH_ACCESS_COOKIE_MAX_AGE", "15m").withProperty("AUTH_REFRESH_COOKIE_MAX_AGE", "7d");
+		Map.of("NODE_API_URL", "http://127.0.0.1:19090", "ROUTER_CPANEL_URL", "http://127.0.0.1:19091", "NODE_API_CONNECT_TIMEOUT", "1s", "NODE_API_REQUEST_TIMEOUT", "1s",
 				"SERVER_PORT", "0", "LOG_LEVEL", "INFO", "APP_LOG_LEVEL", "INFO",
 				"LOG_DIRECTORY", logDirectory.toString(), "LOG_RETENTION_DAYS", "14").forEach((key, setting) -> {
 			if (!key.equals(name)) {
