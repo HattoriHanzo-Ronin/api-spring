@@ -1,4 +1,4 @@
-package com.hhrcore.api_spring.utils.http.impl;
+package com.hhrcore.api_spring.utils.http.request.impl;
 
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
@@ -7,8 +7,9 @@ import java.util.List;
 import java.util.Map;
 import com.hhrcore.api_spring.utils.error.ApiCommunicationException;
 import com.hhrcore.api_spring.utils.error.UpstreamApiException;
-import com.hhrcore.api_spring.utils.http.ApiRequestHelper;
+import com.hhrcore.api_spring.utils.http.request.ApiRequestHelper;
 import com.hhrcore.api_spring.records.utils.http.ApiRequestParams;
+import com.hhrcore.api_spring.records.utils.http.ApiRequestClients;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
@@ -23,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-class NodeApiRequestHelperTests {
+class RestApiRequestHelperTests {
 
 	private MockRestServiceServer server;
 	private ApiRequestHelper helper;
@@ -32,7 +33,8 @@ class NodeApiRequestHelperTests {
 	void setUp() {
 		RestClient.Builder builder = RestClient.builder().baseUrl("http://node.internal");
 		server = MockRestServiceServer.bindTo(builder).build();
-		helper = new NodeApiRequestHelper(builder.build());
+		RestClient client = builder.build();
+		helper = new RestApiRequestHelper(new ApiRequestClients(client, client));
 	}
 
 	@Test

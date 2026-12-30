@@ -1,21 +1,46 @@
 package com.hhrcore.api_spring;
 
+import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import com.hhrcore.api_spring.utils.error.ApiCommunicationException;
-import com.hhrcore.api_spring.utils.http.ApiRequestHelper;
+import com.hhrcore.api_spring.utils.http.request.ApiRequestHelper;
 import com.hhrcore.api_spring.records.utils.http.ApiRequestParams;
+import com.hhrcore.api_spring.records.utils.http.ProxyRequest;
 import com.hhrcore.api_spring.config.NodeApiProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import static org.assertj.core.api.Assertions.*;
 
 class ApiSpringTransportTests {
+
+	@Test
+	void composedTransportSendsHttpRequestsWithoutAnUpgrade() throws Exception {
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/auth/refresh", exchange -> {
+			try (exchange) {
+				if (exchange.getRequestHeaders().containsKey("Upgrade")) {
+					return;
+				}
+
+				exchange.sendResponseHeaders(204, -1);
+			}
+		});
+		server.start();
+		try {
+			var params = new ApiRequestParams<>(HttpMethod.POST, "/auth/refresh", null, null, null, "{}", ParameterizedTypeReference.forType(Void.class));
+			var response = helper(server, Duration.ofSeconds(2)).request(params);
+			assertThat(response.getStatusCode().value()).isEqualTo(204);
+		} finally {
+			server.stop(0);
+		}
+	}
 
 	@Test
 	void composedTransportDoesNotFollowRedirects() throws Exception {
@@ -54,6 +79,40 @@ class ApiSpringTransportTests {
 			assertThatThrownBy(() -> helper.request(params(String.class))).isInstanceOfSatisfying(ApiCommunicationException.class, exception -> assertThat(exception.isTimeout()).isTrue());
 		} finally {
 			release.countDown();
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void completesFileTransferAfterOrdinaryRequestTimeout() throws Exception {
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		String path = "/ftp/downloads/d/entries";
+		server.createContext(path, exchange -> {
+			try (exchange) {
+				exchange.sendResponseHeaders(200, 2);
+				exchange.getResponseBody().write(1);
+				exchange.getResponseBody().flush();
+				try {
+					Thread.sleep(Duration.ofMillis(400));
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					return;
+				}
+
+				exchange.getResponseBody().write(2);
+			}
+		});
+		server.start();
+		try {
+			ApiRequestHelper helper = helper(server, Duration.ofMillis(100));
+			ProxyRequest request = new ProxyRequest(HttpMethod.GET, path, null, HttpHeaders.EMPTY, null, -1);
+			ByteArrayOutputStream body = new ByteArrayOutputStream();
+			helper.forwardWithoutRequestTimeout(request, response -> {
+				assertThat(response.status().value()).isEqualTo(200);
+				response.body().transferTo(body);
+			});
+			assertThat(body.toByteArray()).containsExactly(1, 2);
+		} finally {
 			server.stop(0);
 		}
 	}
