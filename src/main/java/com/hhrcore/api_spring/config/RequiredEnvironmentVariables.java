@@ -13,8 +13,9 @@ import org.springframework.core.env.ConfigurableEnvironment;
 public final class RequiredEnvironmentVariables implements EnvironmentPostProcessor {
 
 	private static final List<String> REQUIRED_VARIABLES = List.of(
-			"NODE_API_URL", "NODE_API_CONNECT_TIMEOUT", "NODE_API_REQUEST_TIMEOUT", "SERVER_PORT",
-			"LOG_LEVEL", "APP_LOG_LEVEL", "LOG_DIRECTORY", "LOG_RETENTION_DAYS"
+			"NODE_API_URL", "ROUTER_CPANEL_URL", "NODE_API_CONNECT_TIMEOUT", "NODE_API_REQUEST_TIMEOUT", "SERVER_PORT",
+			"LOG_LEVEL", "APP_LOG_LEVEL", "LOG_DIRECTORY", "LOG_RETENTION_DAYS",
+			"AUTH_ALLOWED_ORIGINS", "AUTH_ACCESS_COOKIE_MAX_AGE", "AUTH_REFRESH_COOKIE_MAX_AGE"
 	);
 
 	@Override

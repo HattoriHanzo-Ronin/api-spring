@@ -1,7 +1,11 @@
 spring:
   application:
     name: api-spring
+  servlet:
+    multipart:
+      enabled: false
 server:
+  forward-headers-strategy: native
   port: ${SERVER_PORT}
   error:
     include-message: never
@@ -12,6 +16,8 @@ api:
     base-url: ${NODE_API_URL}
     connect-timeout: ${NODE_API_CONNECT_TIMEOUT}
     request-timeout: ${NODE_API_REQUEST_TIMEOUT}
+  router-cpanel:
+    base-url: ${ROUTER_CPANEL_URL}
 logging:
   level:
     root: ${LOG_LEVEL}
@@ -20,6 +26,10 @@ logging:
     console: '%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX,UTC} level=%level service=api-spring logger=%logger{36} message=%msg%n'
 
 app:
+  auth:
+    allowed-origins: ${AUTH_ALLOWED_ORIGINS}
+    access-cookie-max-age: ${AUTH_ACCESS_COOKIE_MAX_AGE}
+    refresh-cookie-max-age: ${AUTH_REFRESH_COOKIE_MAX_AGE}
   logs:
     directory: ${LOG_DIRECTORY}
     retention-days: ${LOG_RETENTION_DAYS}

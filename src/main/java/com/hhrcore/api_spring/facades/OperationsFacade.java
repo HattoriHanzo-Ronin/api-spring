@@ -1,0 +1,39 @@
+package com.hhrcore.api_spring.facades;
+
+import com.hhrcore.api_spring.records.proxy.ProxyExchange;
+
+/**
+ * Operations facade contract
+ *
+ * @author HattoriHanzo-Ronin
+ */
+public interface OperationsFacade {
+
+	/**
+	 * Proxies the list devices operation
+	 *
+	 * @param exchange Request and response destination
+	 */
+	void listDevices(ProxyExchange exchange);
+
+	/**
+	 * Proxies the list failed devices operation
+	 *
+	 * @param exchange Request and response destination
+	 */
+	void listFailedDevices(ProxyExchange exchange);
+
+	/**
+	 * Proxies the list ftp operation
+	 *
+	 * @param exchange Request and response destination
+	 */
+	void listFtp(ProxyExchange exchange);
+
+	/**
+	 * Proxies the resolve device item operation
+	 *
+	 * @param exchange Request and response destination
+	 */
+	void resolveDeviceItem(ProxyExchange exchange);
+}
